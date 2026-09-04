@@ -1,0 +1,654 @@
+{
+  "name": "Native Form -> Apollo Enrichment -> HubSpot + Outreach",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## One-time setup\n\n1. Open **Normalize Lead + Config** and replace the seven values in the `config` block.\n2. Select credentials on the red nodes:\n   - Apollo: Header Auth with header name `x-api-key`\n   - HubSpot: Bearer Auth with contact + note + property read/write scopes\n   - SMTP, Slack, and WhatsApp Business Cloud\n3. Select **Create HubSpot Lead Properties** and choose Execute Node once. Existing properties safely return a conflict response and are left unchanged.\n4. Create/approve this Meta utility template and set its name/language in `whatsappTemplate`:\n   `New {{1}} lead ({{2}}/100)\\n{{3}} - {{4}}\\n{{5}}\\n{{6}}`\n5. Test the lead form once, inspect the HubSpot contact/timeline note, then activate the workflow and use the production Form URL.\n\nThe workflow is imported inactive. No secrets are embedded in this file.",
+        "height": 520,
+        "width": 560,
+        "color": 5
+      },
+      "id": "9ef2eed3-a42b-4a17-a240-603b0d7b5e10",
+      "name": "SETUP - Read Me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1120,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Lead scoring (0-100)\n\n- Budget: up to 30\n- Timeline: up to 30\n- Company size: up to 20\n- Seniority: up to 15\n- Buying-intent keywords: 5\n\n**Hot:** 70+\n**Warm:** 45-69\n**Cold:** below 45\n\nScore, grade, summary, and Apollo match are stored as filterable HubSpot contact properties and in a timeline note. The contact is upserted by email to avoid duplicates; existing lifecycle stages are not overwritten.",
+        "height": 430,
+        "width": 500,
+        "color": 4
+      },
+      "id": "650604f6-d88d-4a44-8e3e-04c904144a16",
+      "name": "Scoring Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -520,
+        -520
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "f62f9c38-afdc-442c-9ce0-ea094a936a41",
+      "name": "Run HubSpot Setup Once",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1120,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  { json: { name: 'n8n_lead_score', label: 'n8n Lead Score', type: 'number', fieldType: 'number', description: 'Automated 0-100 score from the n8n lead workflow' } },\n  { json: { name: 'n8n_lead_grade', label: 'n8n Lead Grade', type: 'string', fieldType: 'text', description: 'Hot, Warm, or Cold grade from the n8n lead workflow' } },\n  { json: { name: 'n8n_lead_summary', label: 'n8n Lead Summary', type: 'string', fieldType: 'textarea', description: 'Generated summary of the submitted lead and requirements' } },\n  { json: { name: 'n8n_apollo_match', label: 'n8n Apollo Match', type: 'string', fieldType: 'text', description: 'Whether Apollo returned a person match' } }\n];\n"
+      },
+      "id": "ceda0ba0-e7bd-4a8f-a0f3-10390e55ca04",
+      "name": "HubSpot Property Definitions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -860,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/properties/contacts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ groupName: 'contactinformation', name: $json.name, label: $json.label, type: $json.type, fieldType: $json.fieldType, description: $json.description, hasUniqueValue: false, hidden: false }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "b78871d1-e801-4c43-9d94-f6626ba78e47",
+      "name": "Create HubSpot Lead Properties",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -600,
+        720
+      ],
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "CREATE_HUBSPOT_BEARER_AUTH",
+          "name": "HubSpot Bearer Token"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "formTitle": "Tell us about your project",
+        "formDescription": "Share a few details and our team will follow up.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "First Name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Last Name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Work Email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Phone Number"
+            },
+            {
+              "fieldLabel": "Company Name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Company Website"
+            },
+            {
+              "fieldLabel": "Job Title"
+            },
+            {
+              "fieldLabel": "Company Size",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "1-10"
+                  },
+                  {
+                    "option": "11-50"
+                  },
+                  {
+                    "option": "51-200"
+                  },
+                  {
+                    "option": "201-500"
+                  },
+                  {
+                    "option": "501+"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Estimated Budget",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Under $5,000"
+                  },
+                  {
+                    "option": "$5,000-$15,000"
+                  },
+                  {
+                    "option": "$15,000-$50,000"
+                  },
+                  {
+                    "option": "$50,000+"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Buying Timeline",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Immediately"
+                  },
+                  {
+                    "option": "Within 1-3 months"
+                  },
+                  {
+                    "option": "Within 3-6 months"
+                  },
+                  {
+                    "option": "Researching / no date"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Requirements / Notes",
+              "fieldType": "textarea",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email Opt-In",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Yes - email me"
+                  },
+                  {
+                    "option": "No - do not email"
+                  }
+                ]
+              },
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {
+          "buttonLabel": "Submit",
+          "respondWithOptions": {
+            "values": {
+              "formSubmittedText": "Thanks - your details have been received. Our team will be in touch shortly."
+            }
+          }
+        }
+      },
+      "id": "0014779e-80da-4a3a-80ae-5cc692ff4756",
+      "name": "Lead Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        -1120,
+        120
+      ],
+      "webhookId": "a5dcf0f4-1fb0-48ed-9bcf-1c3bfb2d8334"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $json;\n\n// EDIT ONLY THIS BLOCK AFTER IMPORTING THE WORKFLOW.\nconst config = {\n  brandName: 'Your Company',\n  salesFromEmail: 'Sales Team <sales@yourdomain.com>',\n  bookingUrl: 'https://yourdomain.com/book',\n  slackChannelId: 'REPLACE_WITH_SLACK_CHANNEL_ID',\n  whatsappPhoneNumberId: 'REPLACE_WITH_WHATSAPP_PHONE_NUMBER_ID',\n  whatsappRecipient: 'REPLACE_WITH_TEAM_WHATSAPP_NUMBER',\n  whatsappTemplate: 'lead_notification|en_US'\n};\n\nconst get = (...keys) => {\n  for (const key of keys) {\n    const value = input[key];\n    if (value !== undefined && value !== null && String(value).trim() !== '') {\n      return String(value).trim();\n    }\n  }\n  return '';\n};\n\nconst email = get('Work Email', 'Email').toLowerCase();\nif (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {\n  throw new Error('A valid Work Email is required.');\n}\n\nconst website = get('Company Website');\nconst emailDomain = email.split('@')[1] || '';\nconst domain = website\n  ? website.replace(/^https?:\\/\\//i, '').replace(/^www\\./i, '').split('/')[0]\n  : emailDomain;\n\nreturn [{\n  json: {\n    firstName: get('First Name'),\n    lastName: get('Last Name'),\n    email,\n    phone: get('Phone Number'),\n    company: get('Company Name'),\n    website,\n    domain,\n    jobTitle: get('Job Title'),\n    companySize: get('Company Size'),\n    budget: get('Estimated Budget'),\n    timeline: get('Buying Timeline'),\n    requirements: get('Requirements / Notes'),\n    sendOutreach: /^yes\\b/i.test(get('Email Opt-In')),\n    submittedAt: new Date().toISOString(),\n    config\n  }\n}];\n"
+      },
+      "id": "eb919b56-e406-451a-91a1-4a84bd3575a8",
+      "name": "Normalize Lead + Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -860,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apollo.io/api/v1/people/match",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "email",
+              "value": "={{ $json.email }}"
+            },
+            {
+              "name": "first_name",
+              "value": "={{ $json.firstName }}"
+            },
+            {
+              "name": "last_name",
+              "value": "={{ $json.lastName }}"
+            },
+            {
+              "name": "organization_name",
+              "value": "={{ $json.company }}"
+            },
+            {
+              "name": "domain",
+              "value": "={{ $json.domain }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "accept",
+              "value": "application/json"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "69b3ce87-eaf7-402e-b9a5-53da4a270f5a",
+      "name": "Apollo - Enrich Person",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -600,
+        120
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CREATE_APOLLO_HEADER_AUTH",
+          "name": "Apollo API Key - x-api-key"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const source = $('Normalize Lead + Config').item.json;\nconst apollo = $json?.person && typeof $json.person === 'object' ? $json.person : {};\nconst organization = apollo.organization && typeof apollo.organization === 'object' ? apollo.organization : {};\n\nconst employeeCount = Number(organization.estimated_num_employees || 0);\nlet sizeBand = source.companySize;\nif (employeeCount >= 501) sizeBand = '501+';\nelse if (employeeCount >= 201) sizeBand = '201-500';\nelse if (employeeCount >= 51) sizeBand = '51-200';\nelse if (employeeCount >= 11) sizeBand = '11-50';\nelse if (employeeCount > 0) sizeBand = '1-10';\n\nconst budgetPoints = {\n  'Under $5,000': 5,\n  '$5,000-$15,000': 15,\n  '$15,000-$50,000': 25,\n  '$50,000+': 30\n}[source.budget] || 0;\n\nconst timelinePoints = {\n  'Immediately': 30,\n  'Within 1-3 months': 25,\n  'Within 3-6 months': 15,\n  'Researching / no date': 5\n}[source.timeline] || 0;\n\nconst sizePoints = {\n  '1-10': 5,\n  '11-50': 10,\n  '51-200': 15,\n  '201-500': 18,\n  '501+': 20\n}[sizeBand] || 0;\n\nconst title = String(apollo.title || source.jobTitle || '');\nconst seniorityText = `${apollo.seniority || ''} ${title}`.toLowerCase();\nlet seniorityPoints = 5;\nif (/owner|founder|chief|c-level|ceo|cto|cfo|coo|president|vice president|\\bvp\\b/.test(seniorityText)) seniorityPoints = 15;\nelse if (/director|head|manager/.test(seniorityText)) seniorityPoints = 10;\n\nconst intentText = source.requirements.toLowerCase();\nconst intentPoints = /pricing|quote|proposal|demo|buy|purchase|implement|urgent|asap|this month/.test(intentText) ? 5 : 0;\nconst leadScore = Math.min(100, budgetPoints + timelinePoints + sizePoints + seniorityPoints + intentPoints);\nconst leadGrade = leadScore >= 70 ? 'Hot' : leadScore >= 45 ? 'Warm' : 'Cold';\nconst lifecycleStage = leadScore >= 70 ? 'salesqualifiedlead' : leadScore >= 45 ? 'marketingqualifiedlead' : 'lead';\n\nconst firstName = source.firstName || apollo.first_name || '';\nconst lastName = source.lastName || apollo.last_name || '';\nconst fullName = `${firstName} ${lastName}`.trim() || source.email;\nconst company = source.company || organization.name || 'company not supplied';\nconst cleanNotes = source.requirements.replace(/\\s+/g, ' ').trim();\nconst shortNotes = cleanNotes.length > 280 ? `${cleanNotes.slice(0, 277)}...` : cleanNotes;\nconst interestSummary = shortNotes ? shortNotes.replace(/[.!?]+$/, '') : 'learning more';\nconst leadSummary = `${fullName} at ${company}${title ? ` (${title})` : ''} is interested in ${interestSummary}. Budget: ${source.budget || 'not supplied'}; timeline: ${source.timeline || 'not supplied'}.`;\n\nconst enrichedPhone = source.phone || apollo.phone_numbers?.find((p) => p.sanitized_number)?.sanitized_number || '';\nconst enrichedWebsite = source.website || organization.website_url || (source.domain ? `https://${source.domain}` : '');\nconst linkedInUrl = apollo.linkedin_url || '';\n\nconst properties = {\n  email: source.email,\n  firstname: firstName,\n  lastname: lastName,\n  phone: enrichedPhone,\n  company,\n  website: enrichedWebsite,\n  jobtitle: title,\n  n8n_lead_score: String(leadScore),\n  n8n_lead_grade: leadGrade,\n  n8n_lead_summary: leadSummary,\n  n8n_apollo_match: apollo.id ? 'Yes' : 'No'\n};\nconst hubspotProperties = Object.fromEntries(Object.entries(properties).filter(([, value]) => value !== '' && value !== null && value !== undefined));\n\nconst esc = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst hubspotNoteBody = [\n  `<strong>Automated lead score:</strong> ${leadScore}/100 (${leadGrade})`,\n  `<strong>Summary:</strong> ${esc(leadSummary)}`,\n  `<strong>Submitted requirements:</strong> ${esc(source.requirements || 'Not supplied')}`,\n  `<strong>Budget:</strong> ${esc(source.budget || 'Not supplied')}`,\n  `<strong>Timeline:</strong> ${esc(source.timeline || 'Not supplied')}`,\n  `<strong>Company size:</strong> ${esc(sizeBand || 'Not supplied')}`,\n  `<strong>Apollo:</strong> ${apollo.id ? `Matched person ${esc(apollo.id)}` : 'No person match returned'}`,\n  linkedInUrl ? `<strong>LinkedIn:</strong> ${esc(linkedInUrl)}` : '',\n  `<strong>Submitted:</strong> ${esc(source.submittedAt)}`\n].filter(Boolean).join('<br>');\n\nconst outreachSubject = leadGrade === 'Hot'\n  ? `${firstName || 'Hello'} - let's discuss your plans`\n  : `Thanks for contacting ${source.config.brandName}`;\nconst outreachBody = leadGrade === 'Hot'\n  ? `Hi ${firstName || 'there'},\\n\\nThanks for sharing what you are looking for. Based on your timeline, it sounds useful to speak soon. You can choose a time here: ${source.config.bookingUrl}\\n\\nBest,\\n${source.config.brandName}`\n  : `Hi ${firstName || 'there'},\\n\\nThanks for reaching out to ${source.config.brandName}. We received your request and will review it shortly. If you would like to pick a time now, use: ${source.config.bookingUrl}\\n\\nBest,\\n${source.config.brandName}`;\n\nreturn [{\n  json: {\n    ...source,\n    firstName,\n    lastName,\n    fullName,\n    phone: enrichedPhone,\n    company,\n    website: enrichedWebsite,\n    jobTitle: title,\n    companySize: sizeBand,\n    linkedInUrl,\n    apolloMatched: Boolean(apollo.id),\n    leadScore,\n    leadGrade,\n    lifecycleStage,\n    leadSummary,\n    hubspotProperties,\n    hubspotNoteBody,\n    outreachSubject,\n    outreachBody\n  }\n}];\n"
+      },
+      "id": "a2531776-8400-47f9-b56c-354ac4d727e8",
+      "name": "Score + Prepare Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -340,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/contacts/batch/upsert",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ inputs: [{ idProperty: 'email', id: $json.email, properties: $json.hubspotProperties }] }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "62853d76-78e7-42dd-8da7-a1a2c6f73982",
+      "name": "HubSpot - Upsert Contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -60,
+        120
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "CREATE_HUBSPOT_BEARER_AUTH",
+          "name": "HubSpot Bearer Token"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/notes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ properties: { hs_timestamp: new Date().toISOString(), hs_note_body: $('Score + Prepare Lead').item.json.hubspotNoteBody }, associations: [{ to: { id: $json.results?.[0]?.id }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 202 }] }] }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "d24574ad-8c01-4b84-ad13-e11f893189bd",
+      "name": "HubSpot - Log Score + Summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        -100
+      ],
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "CREATE_HUBSPOT_BEARER_AUTH",
+          "name": "HubSpot Bearer Token"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $('Score + Prepare Lead').item.json;\nif (!lead.sendOutreach) return [];\nreturn [{ json: lead }];\n"
+      },
+      "id": "4b181693-9d86-4b46-9de7-ad4916200565",
+      "name": "Email Consent Gate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $json.config.salesFromEmail }}",
+        "toEmail": "={{ $json.email }}",
+        "subject": "={{ $json.outreachSubject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.outreachBody }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "e1f731df-ce61-45c7-af81-20151ecb7878",
+      "name": "Send Personalized Outreach Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        520,
+        80
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "SELECT_SMTP_CREDENTIAL",
+          "name": "SMTP account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $('Score + Prepare Lead').item.json.config.slackChannelId }}",
+          "mode": "id"
+        },
+        "text": "={{ `New ${$('Score + Prepare Lead').item.json.leadGrade} lead - ${$('Score + Prepare Lead').item.json.leadScore}/100\n*${$('Score + Prepare Lead').item.json.fullName}* at *${$('Score + Prepare Lead').item.json.company}*\n${$('Score + Prepare Lead').item.json.email}${$('Score + Prepare Lead').item.json.phone ? ` | ${$('Score + Prepare Lead').item.json.phone}` : ''}\n${$('Score + Prepare Lead').item.json.leadSummary}\nApollo match: ${$('Score + Prepare Lead').item.json.apolloMatched ? 'Yes' : 'No'}` }}",
+        "otherOptions": {}
+      },
+      "id": "e707df15-4c27-4eae-9e89-c6f9e39c4d63",
+      "name": "Slack - Notify Sales",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        260
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "SELECT_SLACK_CREDENTIAL",
+          "name": "Slack account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "phoneNumberId": "={{ $('Score + Prepare Lead').item.json.config.whatsappPhoneNumberId }}",
+        "recipientPhoneNumber": "={{ $('Score + Prepare Lead').item.json.config.whatsappRecipient }}",
+        "template": "={{ $('Score + Prepare Lead').item.json.config.whatsappTemplate }}",
+        "components": {
+          "component": [
+            {
+              "bodyParameters": {
+                "parameter": [
+                  {"text": "={{ $('Score + Prepare Lead').item.json.leadGrade }}"},
+                  {"text": "={{ String($('Score + Prepare Lead').item.json.leadScore) }}"},
+                  {"text": "={{ $('Score + Prepare Lead').item.json.fullName }}"},
+                  {"text": "={{ $('Score + Prepare Lead').item.json.company }}"},
+                  {"text": "={{ $('Score + Prepare Lead').item.json.email }}"},
+                  {"text": "={{ $('Score + Prepare Lead').item.json.leadSummary }}"}
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "id": "1c48f4f3-53fa-43ce-bdf8-94ef9ccd3668",
+      "name": "WhatsApp - Notify Sales",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        420
+      ],
+      "webhookId": "c19a84ea-5af0-4098-9609-1bafcad94117",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "SELECT_WHATSAPP_CREDENTIAL",
+          "name": "WhatsApp account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Run HubSpot Setup Once": {
+      "main": [
+        [
+          {
+            "node": "HubSpot Property Definitions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HubSpot Property Definitions": {
+      "main": [
+        [
+          {
+            "node": "Create HubSpot Lead Properties",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead Form": {
+      "main": [
+        [
+          {
+            "node": "Normalize Lead + Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Lead + Config": {
+      "main": [
+        [
+          {
+            "node": "Apollo - Enrich Person",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apollo - Enrich Person": {
+      "main": [
+        [
+          {
+            "node": "Score + Prepare Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score + Prepare Lead": {
+      "main": [
+        [
+          {
+            "node": "HubSpot - Upsert Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HubSpot - Upsert Contact": {
+      "main": [
+        [
+          {
+            "node": "HubSpot - Log Score + Summary",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email Consent Gate",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Slack - Notify Sales",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "WhatsApp - Notify Sales",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Consent Gate": {
+      "main": [
+        [
+          {
+            "node": "Send Personalized Outreach Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "51acc4ee-3b44-424c-848b-f5b9513346e4",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
